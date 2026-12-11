@@ -19,6 +19,7 @@ from ine_mcp.models import (
     SelectOperationInput,
     SelectTableInput,
 )
+from ine_mcp.receipt import RevisionLedger, content_sha256
 from ine_mcp.state import EmptyOperationsRegistry, OperationsCatalog, SessionStore
 
 OPERATIONS = [
@@ -74,6 +75,7 @@ def ine(monkeypatch):
     monkeypatch.setattr(tools, "OPERATIONS", OperationsCatalog())
     monkeypatch.setattr(tools, "SESSIONS", SessionStore())
     monkeypatch.setattr(tools, "EMPTY_OPERATIONS", EmptyOperationsRegistry())
+    monkeypatch.setattr(tools, "RECEIPTS", RevisionLedger())
     return fake
 
 
@@ -129,6 +131,37 @@ def test_full_flow_returns_data_with_source(ine):
     assert source["operation"] == {"id": "293", "name": "Encuesta de Población Activa (EPA)"}
     assert source["table"]["url"] == "https://www.ine.es/jaxiT3/Tabla.htm?t=4247"
     assert source["applied_filters"] == ["3:1"]
+
+
+def test_data_result_carries_a_verifiable_receipt(ine):
+    step1(); step2(); step3(); step4()
+    receipt = step5(["3:1"], nult=2)["results"][0]["receipt"]
+    assert receipt["api_url"] == (
+        "https://servicios.ine.es/wstempus/js/ES/DATOS_TABLA/4247?tv=3%3A1&nult=2&det=2&tip=A"
+    )
+    assert receipt["sha256"] == content_sha256(DATA)
+    assert receipt["retrieved_at"].endswith("Z")
+    assert receipt["revision"] == {"status": "first_seen"}
+
+
+def test_receipt_flags_a_revision_between_identical_requests(ine, monkeypatch):
+    step1(); step2(); step3(); step4()
+    first = step5(["3:1"])["results"][0]["receipt"]
+    assert step5(["3:1"])["results"][0]["receipt"]["revision"]["status"] == "unchanged"
+
+    revised = {"Data": [{"Fecha": 1700000000000, "Valor": 12.4}]}
+    original_get = ine.get
+
+    async def get(endpoint, params=None, retries=3):
+        if endpoint.startswith("DATOS_TABLA"):
+            ine.calls.append((endpoint, params))
+            return revised
+        return await original_get(endpoint, params, retries)
+
+    monkeypatch.setattr(tools, "ine_get", get)
+    revision = step5(["3:1"])["results"][0]["receipt"]["revision"]
+    assert revision["status"] == "changed"
+    assert revision["previous_sha256"] == first["sha256"]
 
 
 def test_operation_can_be_resolved_by_code_in_step_2(ine):

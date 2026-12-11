@@ -42,6 +42,7 @@ This server lets any MCP client (Claude, Codex, Cursor, VS Code, Windsurf, Gemin
 - **Real data, not memory.** Every figure is fetched from INE's API at request time.
 - **A guided path.** Five tools must be called in order; the server rejects skipped steps and identifiers it never returned.
 - **Always sourced.** Each result includes the operation, the table, its public URL and the filters applied.
+- **Verifiable.** Each data result carries a receipt: the exact API URL, when it was retrieved, a SHA-256 of the data and whether INE has revised it since the last identical request (see [Verifying a receipt](#verifying-a-receipt)).
 - **Quick.** Every step takes several requests at once and resolves them in parallel.
 
 ## Contents
@@ -306,6 +307,23 @@ No authentication and no personal data are needed. The server only forwards the 
 ## Data source and attribution
 
 The data is published by the [Instituto Nacional de Estadística](https://www.ine.es) and served through its public [JSON API](https://www.ine.es/dyngs/DAB/index.htm?cid=1099). When you reuse the figures, cite INE as the source and link to the table URL returned with each result.
+
+## Verifying a receipt
+
+Every result of `ine_select_multiple_table_data` includes a `receipt`:
+
+```json
+{
+  "version": "1",
+  "api_url": "https://servicios.ine.es/wstempus/js/ES/DATOS_TABLA/4247?tv=3%3A1&nult=2&det=2&tip=A",
+  "retrieved_at": "2026-12-11T09:00:00.000000Z",
+  "sha256": "…",
+  "hash_method": "sha256(RFC 8785 canonical JSON of the API response body)",
+  "revision": {"status": "first_seen"}
+}
+```
+
+Anyone can check it without this server: request `api_url`, canonicalize the JSON body with [RFC 8785](https://www.rfc-editor.org/rfc/rfc8785) and compare its SHA-256 with `sha256`. A different hash means INE has revised the data (or, for `nult` requests, that a newer period has been published). `revision.status` is `changed` when the same request returned different data earlier in the same server process.
 
 ## Links
 

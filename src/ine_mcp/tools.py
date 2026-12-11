@@ -39,12 +39,13 @@ The order of the steps is enforced through FlowState (see state.py).
 
 import asyncio
 import json
+from datetime import datetime, timezone
 from typing import Optional
 
 # Fully compatible with mcp[cli] >= 2.1.1 using MCPServer interface
 from mcp.server.mcpserver import Context, MCPServer
 
-from .client import handle_api_error, ine_get, ine_get_all_pages
+from .client import INE_API_BASE, handle_api_error, ine_get, ine_get_all_pages
 from .config import CATALOG_TTL, instruction_text
 from .models import (
     OperationTableFilter,
@@ -57,6 +58,7 @@ from .models import (
     TableGroupFilterItem,
     TableValueFilterItem,
 )
+from .receipt import RevisionLedger, api_url, build_receipt
 from .state import EmptyOperationsRegistry, OperationsCatalog, SessionStore
 from .utils import filter_items, search, search_multiple
 
@@ -75,6 +77,8 @@ OPERATIONS = OperationsCatalog()
 SESSIONS = SessionStore()
 # Operations that recently returned no tables (avoids pointless retries).
 EMPTY_OPERATIONS = EmptyOperationsRegistry()
+# Last hash seen per data request, to flag revisions between identical queries.
+RECEIPTS = RevisionLedger()
 
 
 @mcp.resource("ine://instructions")
@@ -682,6 +686,9 @@ async def ine_select_multiple_table_data(
     - results: List containing individual results for each queried table:
         * table_id / applied_filters / applied_period: Query context and applied parameters.
         * source: Source object containing operation info (name & ID), table info (name, ID, and public URL), applied filters, and period.
+        * receipt: Verifiable receipt of the API response: exact 'api_url', 'retrieved_at' (UTC), 'sha256' of the
+          RFC 8785 canonical JSON of 'results', and 'revision' ('first_seen', 'unchanged' or 'changed' compared with
+          the last identical request served by this server).
         * total_observations / results: Data payload returned by the INE API.
         * error: Explanatory message if blocked (e.g., if steps 2-4 were skipped or 'tv' validation failed) or failed.
 
@@ -740,6 +747,7 @@ async def ine_select_multiple_table_data(
         url_path = f"DATOS_TABLA/{item.table_id}"
         try:
             resp = await ine_get(url_path, query_params)
+            retrieved_at = datetime.now(timezone.utc)
         except Exception as e:
             return {
                 "table_id": item.table_id,
@@ -759,6 +767,9 @@ async def ine_select_multiple_table_data(
         result = {
             "table_id": item.table_id,
             "source": state.build_source(item.table_id, item.tv, period, OPERATIONS),
+            "receipt": build_receipt(
+                api_url(INE_API_BASE, url_path, query_params), resp, retrieved_at, RECEIPTS
+            ),
             "applied_filters": item.tv,
             "applied_period": period,
             "total_observations": len(extracted_data) if isinstance(extracted_data, list) else 1,
@@ -780,7 +791,7 @@ async def ine_select_multiple_table_data(
         return json.dumps(
             {
                 "total_requests_processed": len(params.requests),
-                "response_reminder": 'ALWAYS include the source of each data item in your response: operation (name and ID), table (name, ID, and URL), and applied filters. If you use multiple tables, indicate it for each data item.',
+                "response_reminder": 'ALWAYS include the source of each data item in your response: operation (name and ID), table (name, ID, and URL), and applied filters. If you use multiple tables, indicate it for each data item. Keep each "receipt" (api_url, retrieved_at, sha256) next to the figures it covers, and warn the user when its revision status is "changed".',
                 "results": clean_results,
             },
             ensure_ascii=False,

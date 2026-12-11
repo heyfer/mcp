@@ -33,6 +33,7 @@ Entry point of the package. The server logic is split into modules:
 - utils.py: tolerant literal filtering of API responses.
 - models.py: Pydantic input models of the tools.
 - state.py: flow state, session store and validation of the 5-step flow.
+- receipt.py: verifiable receipts (hash, retrieval time, API URL, revision status).
 - tools.py: the MCP server instance and the five tools.
 
 Available tools (mandatory flow order):
@@ -48,6 +49,7 @@ This server ENFORCES instructions via code (not just stating them):
 - 'tv' Filters: Format and existence verified against values actually queried in session.
 - Period: Default applies latest available data automatically (nult=1) if omitted.
 - Source: Every returned result includes the 'source' object (operation, table with public URL, applied filters).
+- Receipt: Every returned result includes a verifiable 'receipt' (exact API URL, retrieval time, SHA-256 of the data, revision status).
 - Missing data: Errors/empty responses include procedure to follow ('next_step').
 
 Strict mode is ALWAYS active and cannot be disabled.

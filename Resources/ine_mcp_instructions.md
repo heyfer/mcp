@@ -52,6 +52,8 @@ This rule is especially important because a filter can look syntactically valid 
 
 > **Note:** Each returned data result contains a `source` field. Always include it in your final response. If you use multiple tables, indicate it for each data item.
 
+Each data result also carries a `receipt` (`api_url`, `retrieved_at`, `sha256`, `revision`). When the user needs to reuse, audit or cite the figures, give them the `api_url` and the `retrieved_at` date. If `revision.status` is `changed`, tell the user that INE returned different data for the same request than earlier in this session.
+
 ---
 
 ## Procedure if Information is Not Found

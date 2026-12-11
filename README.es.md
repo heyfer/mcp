@@ -42,6 +42,7 @@ Este servidor permite que cualquier cliente MCP (Claude, Codex, Cursor, VS Code,
 - **Datos reales, no memoria.** Cada cifra se obtiene de la API del INE en el momento de la consulta.
 - **Un camino guiado.** Hay que llamar a cinco herramientas en orden; el servidor rechaza los pasos omitidos y los identificadores que no ha devuelto él mismo.
 - **Siempre con fuente.** Cada resultado incluye la operación, la tabla, su URL pública y los filtros aplicados.
+- **Verificable.** Cada resultado con datos lleva un recibo: la URL exacta de la API, cuándo se consultó, un SHA-256 de los datos y si el INE los ha revisado desde la última consulta idéntica (ver [Verificar un recibo](#verificar-un-recibo)).
 - **Rápido.** Cada paso admite varias peticiones a la vez y las resuelve en paralelo.
 
 ## Contenido
@@ -306,6 +307,23 @@ No se necesita autenticación ni datos personales. El servidor solo reenvía a l
 ## Fuente de los datos y atribución
 
 Los datos los publica el [Instituto Nacional de Estadística](https://www.ine.es) y se sirven a través de su [API JSON](https://www.ine.es/dyngs/DAB/index.htm?cid=1099) pública. Si reutilizas las cifras, cita al INE como fuente y enlaza la URL de la tabla devuelta con cada resultado.
+
+## Verificar un recibo
+
+Cada resultado de `ine_select_multiple_table_data` incluye un `receipt`:
+
+```json
+{
+  "version": "1",
+  "api_url": "https://servicios.ine.es/wstempus/js/ES/DATOS_TABLA/4247?tv=3%3A1&nult=2&det=2&tip=A",
+  "retrieved_at": "2026-12-11T09:00:00.000000Z",
+  "sha256": "…",
+  "hash_method": "sha256(RFC 8785 canonical JSON of the API response body)",
+  "revision": {"status": "first_seen"}
+}
+```
+
+Cualquiera puede comprobarlo sin este servidor: pide `api_url`, canonicaliza el cuerpo JSON con [RFC 8785](https://www.rfc-editor.org/rfc/rfc8785) y compara su SHA-256 con `sha256`. Un hash distinto significa que el INE ha revisado los datos (o, en consultas con `nult`, que ya hay un periodo más reciente). `revision.status` vale `changed` cuando la misma consulta devolvió datos distintos antes en el mismo proceso del servidor.
 
 ## Enlaces
 
